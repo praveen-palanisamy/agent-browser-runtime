@@ -22,6 +22,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PROJECT, packageVersion } from './attribution';
 import { AgentRunnerClient } from './client/runner-client';
+import { type InspectRequest, inspectPage } from './core/inspect';
 import { AgentPoster } from './core/poster';
 import { InMemorySessionStore } from './core/stores';
 import type {
@@ -35,22 +36,110 @@ import { startRunner } from './service';
 
 type Flags = Record<string, string | boolean>;
 
-function parse(argv: string[]): { cmd: string; flags: Flags } {
+/** Repeated string flags are joined with newlines (see `list`). */
+export function parse(argv: string[]): {
+  cmd: string;
+  flags: Flags;
+  args: string[];
+} {
   const [cmd = 'help', ...rest] = argv;
   const flags: Flags = {};
+  const args: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (!a.startsWith('--')) continue;
+    if (!a.startsWith('--')) {
+      args.push(a);
+      continue;
+    }
     const key = a.slice(2);
     const next = rest[i + 1];
     if (next && !next.startsWith('--')) {
-      flags[key] = next;
+      const prev = flags[key];
+      flags[key] = typeof prev === 'string' ? `${prev}\n${next}` : next;
       i++;
     } else {
       flags[key] = true;
     }
   }
-  return { cmd, flags };
+  return { cmd, flags, args };
+}
+
+const list = (v: string | undefined, sep: RegExp = /\n/) =>
+  v
+    ? v
+        .split(sep)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : undefined;
+
+const num = (v: string | undefined) =>
+  v !== undefined && v !== '' ? Number(v) : undefined;
+
+export function readInspect(
+  pageUrl: string | undefined,
+  str: (k: string, f?: string) => string | undefined,
+  flags: Flags
+): InspectRequest {
+  if (!pageUrl) throw new Error('inspect needs a page URL');
+  return {
+    url: pageUrl,
+    waitUntil: str('wait-until') as InspectRequest['waitUntil'],
+    timeoutMs: num(str('timeout-ms')),
+    settleMs: num(str('settle-ms')),
+    waitFor: list(str('wait-for')),
+    selectors: list(str('selector')),
+    textLimit: num(str('text-limit')),
+    block: list(str('block'), /[\n,]/) as InspectRequest['block'],
+    maxBytes: num(str('max-bytes')),
+    screenshot:
+      str('screenshot') || flags.screenshot === true ? true : undefined,
+    userAgent: str('user-agent'),
+    locale: str('locale'),
+  };
+}
+
+async function runInspect(
+  pageUrl: string | undefined,
+  str: (k: string, f?: string) => string | undefined,
+  flags: Flags
+): Promise<void> {
+  const req = readInspect(pageUrl, str, flags);
+  const res =
+    flags.local === true
+      ? await inspectPage(
+          new LocalBrowserSessionProvider({
+            headless: flags.headed !== true,
+            stealth: flags.stealth === true,
+            channel: str('channel'),
+            executablePath: str('chromium-path'),
+            args: list(str('browser-arg')),
+          }),
+          req
+        )
+      : await new AgentRunnerClient({
+          baseUrl: str(
+            'url',
+            process.env.AGENT_RUNNER_URL || 'http://localhost:8080'
+          ) as string,
+          token: str('token', process.env.AGENT_RUNNER_TOKEN || '') as string,
+        }).inspect(req);
+  const { screenshotBase64, ...rest } = res;
+  const shot = str('screenshot');
+  if (screenshotBase64 && shot) {
+    writeFileSync(shot, Buffer.from(screenshotBase64, 'base64'));
+  }
+  const text = JSON.stringify(
+    {
+      ...rest,
+      screenshot: screenshotBase64 ? (shot ?? '<omitted>') : undefined,
+    },
+    null,
+    2
+  );
+  const out = str('out');
+  if (out) writeFileSync(out, text, 'utf8');
+  console.log(text);
+  if (!res.ok) process.exitCode = 2;
 }
 
 // tsc (CommonJS output) would rewrite a literal `import()` into `require()`,
@@ -87,6 +176,11 @@ Commands
   probe   --platform <id> --session <file> is the stored session still authenticated?
   post    --platform <id> --session <file> --text <t> [--media a,b] [--link url]
                                            run one job with the stored session
+  inspect <page-url> [--block image,media,font] [--selector <css>]... [--wait-for <css>]...
+          [--settle-ms n] [--wait-until load] [--max-bytes n] [--screenshot file.png]
+          [--local [--stealth] [--headed] [--channel chromium]]
+                                           load a public page without a session; prints
+                                           status, title, text snippet, matches, bytes
 
 Target (probe/post)
   --url <runner> --token <t>               call a running runner (default; env AGENT_RUNNER_URL/_TOKEN)
@@ -97,7 +191,9 @@ Target (probe/post)
 
 Environment (serve): AGENT_RUNNER_TOKEN, AGENT_RUNNER_PUBLIC_URL, PORT,
   AGENT_RUNNER_JOB_PROVIDER, AGENT_RUNNER_CAPTURE_PROVIDER (local|steel|kernel),
-  STEEL_API_URL, STEEL_API_KEY, KERNEL_API_KEY, AGENT_RUNNER_CAPTURE_TTL_MS, AGENT_RUNNER_PACING`);
+  STEEL_API_URL, STEEL_API_KEY, KERNEL_API_KEY, AGENT_RUNNER_CAPTURE_TTL_MS, AGENT_RUNNER_PACING,
+  AGENT_RUNNER_INSPECT, AGENT_RUNNER_INSPECT_ALLOW, AGENT_RUNNER_HEADLESS, AGENT_RUNNER_STEALTH,
+  AGENT_RUNNER_BROWSER_CHANNEL, AGENT_RUNNER_CHROMIUM_PATH`);
 }
 
 type JobFlags = {
@@ -190,7 +286,7 @@ function refreshedFrom(
 }
 
 async function main(): Promise<void> {
-  const { cmd, flags } = parse(process.argv.slice(2));
+  const { cmd, flags, args } = parse(process.argv.slice(2));
   const str = (k: string, fallback?: string) =>
     typeof flags[k] === 'string' ? (flags[k] as string) : fallback;
 
@@ -201,8 +297,20 @@ async function main(): Promise<void> {
 
   if (cmd === 'serve') {
     const spec = str('strategies');
-    if (!spec) throw new Error('--strategies <module> is required');
-    startRunner({ strategies: await loadStrategies(spec) });
+    const inspectOnly = /^(1|true|yes|on)$/i.test(
+      process.env.AGENT_RUNNER_INSPECT || ''
+    );
+    if (!spec && !inspectOnly) {
+      throw new Error(
+        '--strategies <module> is required (or AGENT_RUNNER_INSPECT=true)'
+      );
+    }
+    startRunner({ strategies: spec ? await loadStrategies(spec) : [] });
+    return;
+  }
+
+  if (cmd === 'inspect') {
+    await runInspect(args[0], str, flags);
     return;
   }
 

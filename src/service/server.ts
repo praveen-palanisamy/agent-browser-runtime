@@ -15,9 +15,10 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { PROJECT, packageVersion, userAgentString } from '../attribution';
+import { validateInspectRequest } from '../core/inspect';
 import { RUNNER_ROUTES } from '../protocol';
 import { handleLiveHttp, handleLiveUpgrade } from './live-proxy';
-import type { AgentRunner } from './runner';
+import { type AgentRunner, InspectDenied } from './runner';
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024; // sessions with localStorage can be large
 
@@ -97,6 +98,7 @@ export function createRunnerServer(runner: AgentRunner): Server {
           jobProvider: config.jobProvider,
           captureProvider: config.captureProvider,
           activeCaptures: runner.capture.size,
+          inspect: config.inspect?.enabled ?? false,
         });
         return;
       }
@@ -146,6 +148,18 @@ export function createRunnerServer(runner: AgentRunner): Server {
           requireFields(body, ['captureId', 'workspaceId', 'accountId']);
           json(res, 200, await runner.captureCancel(body as never));
           return;
+        case RUNNER_ROUTES.inspect: {
+          requireFields(body, ['url']);
+          const invalid = validateInspectRequest(body as never);
+          if (invalid) throw new HttpError(400, invalid);
+          try {
+            json(res, 200, await runner.inspect(body as never));
+          } catch (e) {
+            if (e instanceof InspectDenied) throw new HttpError(403, e.message);
+            throw e;
+          }
+          return;
+        }
         default:
           throw new HttpError(404, 'Not found');
       }

@@ -13,6 +13,8 @@ import {
   type RunnerCaptureFinishResponse,
   type RunnerCaptureStartRequest,
   type RunnerCaptureStartResponse,
+  type RunnerInspectRequest,
+  type RunnerInspectResponse,
   type RunnerPostRequest,
   type RunnerPostResponse,
   type RunnerProbeRequest,
@@ -82,6 +84,10 @@ export class AgentRunnerClient {
 
   captureCancel(req: RunnerCaptureFinishRequest): Promise<{ ok: true }> {
     return this.call<{ ok: true }>(RUNNER_ROUTES.captureCancel, req);
+  }
+
+  inspect(req: RunnerInspectRequest): Promise<RunnerInspectResponse> {
+    return this.call<RunnerInspectResponse>(RUNNER_ROUTES.inspect, req);
   }
 
   async health(): Promise<boolean> {
