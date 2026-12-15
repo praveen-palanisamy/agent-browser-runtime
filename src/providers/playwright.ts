@@ -46,13 +46,51 @@ export async function buildHandle(
 export function contextOptions(input: {
   platform: PlatformId;
   state?: AgentSessionState;
-}) {
+}): {
+  storageState?: StorageState;
+  userAgent?: string;
+  viewport: { width: number; height: number };
+} {
   return {
     storageState: input.state?.storageState,
     userAgent: input.state?.userAgent,
     viewport: DEFAULT_VIEWPORT,
   };
 }
+
+export const STEALTH_ARGS = ['--disable-blink-features=AutomationControlled'];
+/** Playwright defaults that sites use to spot automation (shows the "controlled by automated software" bar). */
+export const STEALTH_DROPPED_ARGS = ['--enable-automation'];
+
+/** A regular desktop Chrome UA for `browserVersion` (no "HeadlessChrome"). */
+export function desktopUserAgent(
+  browserVersion: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const major = browserVersion.split('.')[0] || '0';
+  const os =
+    platform === 'darwin'
+      ? 'Macintosh; Intel Mac OS X 10_15_7'
+      : platform === 'win32'
+        ? 'Windows NT 10.0; Win64; x64'
+        : 'X11; Linux x86_64';
+  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+}
+
+export type LocalProviderOptions = {
+  headless?: boolean;
+  /**
+   * Look like a regular desktop browser: no `AutomationControlled` blink
+   * feature, `navigator.webdriver` false, and a non-headless user agent
+   * unless the session supplies one. Does not defeat bot challenges.
+   */
+  stealth?: boolean;
+  /** Playwright channel, e.g. `chromium` (new headless) or `chrome`. */
+  channel?: string;
+  /** Use an installed Chromium instead of Playwright's download. */
+  executablePath?: string;
+  args?: string[];
+};
 
 /**
  * Runs a Chromium instance on the current machine. Used by the runner
@@ -62,17 +100,34 @@ export function contextOptions(input: {
 export class LocalBrowserSessionProvider implements SessionProvider {
   readonly id = 'local';
 
-  constructor(private opts: { headless?: boolean } = {}) {}
+  constructor(private opts: LocalProviderOptions = {}) {}
 
   async acquire(input: {
     platform: PlatformId;
     state?: AgentSessionState;
     interactive?: boolean;
   }): Promise<AgentSessionHandle> {
+    const { stealth, channel, executablePath } = this.opts;
+    const args = [...(this.opts.args ?? []), ...(stealth ? STEALTH_ARGS : [])];
     const browser = await chromium.launch({
       headless: input.interactive ? false : (this.opts.headless ?? true),
+      channel: channel || undefined,
+      executablePath: executablePath || undefined,
+      args: args.length ? args : undefined,
+      ignoreDefaultArgs: stealth ? STEALTH_DROPPED_ARGS : undefined,
     });
-    const context = await browser.newContext(contextOptions(input));
+    const options = contextOptions(input);
+    if (stealth && !options.userAgent) {
+      options.userAgent = desktopUserAgent(browser.version());
+    }
+    const context = await browser.newContext(options);
+    if (stealth) {
+      await context.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'webdriver', {
+          get: () => false,
+        });
+      });
+    }
     return buildHandle(browser, context);
   }
 }

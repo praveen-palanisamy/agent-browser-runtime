@@ -14,6 +14,15 @@ export {
   AgentRunnerError,
 } from './client/runner-client';
 export { SessionCaptureManager } from './core/capture';
+export {
+  INSPECT_LIMITS,
+  type InspectRequest,
+  type InspectResourceType,
+  type InspectResult,
+  inspectPage,
+  isHostAllowed,
+  validateInspectRequest,
+} from './core/inspect';
 export { AgentPoster, humanPacingDelay } from './core/poster';
 export {
   assertStrategyMode,
@@ -33,7 +42,10 @@ export {
   attachOverCdp,
   buildHandle,
   CdpSessionProvider,
+  desktopUserAgent,
   LocalBrowserSessionProvider,
+  type LocalProviderOptions,
+  STEALTH_ARGS,
 } from './providers/playwright';
 export {
   type SteelProviderOptions,
