@@ -37,13 +37,15 @@ describe('inspect request rules', () => {
   });
 
   it('matches hosts and subdomains against the allowlist', () => {
-    expect(isHostAllowed('https://www.reddit.com/r/all/', ['reddit.com'])).toBe(
-      true
+    expect(
+      isHostAllowed('https://www.example.com/news/', ['example.com'])
+    ).toBe(true);
+    expect(isHostAllowed('https://example.com/', ['.example.com'])).toBe(true);
+    expect(isHostAllowed('https://notexample.com/', ['example.com'])).toBe(
+      false
     );
-    expect(isHostAllowed('https://reddit.com/', ['.reddit.com'])).toBe(true);
-    expect(isHostAllowed('https://notreddit.com/', ['reddit.com'])).toBe(false);
     expect(isHostAllowed('https://evil.example/', [])).toBe(true);
-    expect(isHostAllowed('garbage', ['reddit.com'])).toBe(false);
+    expect(isHostAllowed('garbage', ['example.com'])).toBe(false);
   });
 
   it('builds a desktop user agent without HeadlessChrome', () => {
@@ -63,7 +65,7 @@ describe('inspect CLI flags', () => {
       '--selector',
       'div.a, div.b',
       '--selector',
-      'shreddit-post',
+      'article.post',
       '--block',
       'image,font',
       '--settle-ms',
@@ -75,7 +77,7 @@ describe('inspect CLI flags', () => {
     const str = (k: string) =>
       typeof flags[k] === 'string' ? (flags[k] as string) : undefined;
     const req = readInspect(args[0], str, flags);
-    expect(req.selectors).toEqual(['div.a, div.b', 'shreddit-post']);
+    expect(req.selectors).toEqual(['div.a, div.b', 'article.post']);
     expect(req.block).toEqual(['image', 'font']);
     expect(req.settleMs).toBe(5000);
     expect(flags.local).toBe(true);
@@ -90,14 +92,14 @@ describe('inspect config', () => {
     const on = loadConfig({
       AGENT_RUNNER_TOKEN: TOKEN,
       AGENT_RUNNER_INSPECT: 'true',
-      AGENT_RUNNER_INSPECT_ALLOW: 'reddit.com, youtube.com',
+      AGENT_RUNNER_INSPECT_ALLOW: 'example.com, example.org',
       AGENT_RUNNER_STEALTH: '1',
       AGENT_RUNNER_HEADLESS: 'false',
       AGENT_RUNNER_BROWSER_ARGS: '--a=1  --b',
     });
     expect(on.inspect).toEqual({
       enabled: true,
-      allow: ['reddit.com', 'youtube.com'],
+      allow: ['example.com', 'example.org'],
     });
     expect(on.local).toMatchObject({
       headless: false,
