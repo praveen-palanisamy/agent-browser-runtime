@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+- (add changes here)
+
+## v0.2.0 — 2026-12-16
+
 - **Fix (CI, demo strategy)**: example.com no longer serves an `<h1>`, so the
   demo strategy's `post` timed out and the browser and Action jobs failed on
   every run since October. The demo now verifies the page title.
-
 - **Inspect**: `inspectPage()`, `POST /v1/inspect`, `AgentRunnerClient.inspect`
   and CLI `inspect <url>` load one public URL with no session and return HTTP
   status, final URL, title, a text snippet, selector match counts, received
