@@ -1,10 +1,14 @@
 name: release
 
 # Manual: bump version + changelog and commit to main. Do not tag here —
-# tags pushed with GITHUB_TOKEN do not start other workflows, and tagging
-# early would skip release-on-green's draft. After CI is green on this
-# commit, release-on-green creates vX.Y.Z + a draft GitHub Release; you
-# Publish that draft to fan out npm / GHCR / Pages / Marketplace.
+# after CI is green on this commit, release-on-green creates vX.Y.Z + a
+# draft GitHub Release; you Publish that draft to fan out npm / GHCR /
+# Pages / Marketplace.
+#
+# The bump is pushed with a GitHub App installation token, not GITHUB_TOKEN:
+# the App is on the `main` ruleset bypass list (the bot has no checks for a
+# fresh commit), and pushes made with GITHUB_TOKEN do not start `ci`, so
+# release-on-green would never fire. Setup: CONTRIBUTING.md#releases.
 
 on:
   workflow_dispatch:
@@ -16,13 +20,35 @@ on:
         default: patch
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   prepare:
     runs-on: ubuntu-latest
     steps:
+      - name: Check release App secrets
+        env:
+          APP_ID: ${{ secrets.RELEASE_APP_ID }}
+          APP_KEY: ${{ secrets.RELEASE_APP_KEY }}
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$APP_KEY" ]; then
+            echo "::error::RELEASE_APP_ID / RELEASE_APP_KEY are not set. See CONTRIBUTING.md#releases."
+            exit 1
+          fi
+      - name: Mint release App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          permission-contents: write
       - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
       - uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
@@ -33,10 +59,15 @@ jobs:
       - name: Bump version + changelog
         run: node scripts/release.mjs --bump=${{ inputs.bump }}
       - name: Commit + push (no tag)
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: |
+          set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BOT_ID=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${BOT_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
           git add package.json package-lock.json CHANGELOG.md
           git commit -m "chore(release): v$VERSION"
-          git push
+          git push origin HEAD:main

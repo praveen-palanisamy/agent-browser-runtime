@@ -40,6 +40,16 @@ Requirements: Node ≥ 22 (CI, the Action and `.node-version` use 24 — `fnm us
 
 `release.yml` (manual, choose bump) only commits the version + changelog to `main` (no tag). When `ci` is green, `release-on-green.yml` creates `vX.Y.Z` if needed, drafts the GitHub Release, and moves the floating `v0` Action tag. **Publishing the draft** triggers `publish-npm.yml` (npmjs via Trusted Publishing with provenance, plus GitHub Packages) and `publish-image.yml` (multi-arch GHCR). `pages.yml` deploys only from `main` (so it matches the default github-pages environment rule); release bumps already redeploy the site via the `package.json` path filter. A hand-pushed semver tag also publishes packages.
 
+`release.yml` pushes the bump with a GitHub App token because the `main` ruleset requires the `unit`, `browser`, `action` and `image` checks, which a fresh commit cannot have, and because a push made with `GITHUB_TOKEN` does not start `ci` (so `release-on-green` would never run). One-time setup by a repository admin:
+
+1. **Create the App**: Settings → Developer settings → GitHub Apps → New GitHub App. Any name (e.g. `abr-release-bot`); homepage = the repository URL; uncheck **Webhook → Active**. Repository permissions: **Contents: Read and write** (Metadata: Read-only is added automatically); nothing else. "Only on this account".
+2. **Install it** (App page → Install App) on this account with **Only select repositories → agent-browser-runtime**.
+3. **Private key**: App page → General → Private keys → Generate a private key (downloads a `.pem`). Note the **Client ID** on the same page.
+4. **Secrets**: repository Settings → Secrets and variables → Actions → New repository secret: `RELEASE_APP_ID` = the Client ID (the numeric App ID also works), `RELEASE_APP_KEY` = the full `.pem` contents. Delete the local `.pem` afterwards.
+5. **Ruleset bypass**: repository Settings → Rules → Rulesets → `main` → Bypass list → Add bypass → the App → mode **Always** → Save.
+
+Then run **Actions → release → Run workflow** and pick the bump.
+
 ## Layout
 
 ```
