@@ -13,7 +13,12 @@ import { loadConfig } from './config';
 import { AgentRunner, type ProviderFactory } from './runner';
 import { createRunnerServer } from './server';
 
-export { loadConfig, type ProviderKind, type RunnerConfig } from './config';
+export {
+  type LocalBrowserConfig,
+  loadConfig,
+  type ProviderKind,
+  type RunnerConfig,
+} from './config';
 export {
   handleLiveHttp,
   handleLiveUpgrade,
@@ -23,6 +28,7 @@ export {
 export {
   AgentRunner,
   defaultProviderFactory,
+  InspectDenied,
   type ProviderFactory,
 } from './runner';
 export { Mutex, SerializedProvider } from './serialized-provider';
@@ -49,7 +55,7 @@ export function startRunner(opts: StartRunnerOptions) {
     console.log(
       `[agent-browser-runtime] listening on :${config.port} jobs=${config.jobProvider} capture=${config.captureProvider} public=${config.publicUrl} strategies=${opts.strategies
         .map((s) => s.platform)
-        .join(',')}`
+        .join(',')} inspect=${config.inspect?.enabled ?? false}`
     );
     opts.onListening?.({ port: config.port });
   });

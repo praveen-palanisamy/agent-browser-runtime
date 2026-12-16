@@ -132,6 +132,29 @@ AGENT_RUNNER_TOKEN=$(openssl rand -base64 32) \
   npx agent-browser-runtime serve --strategies ./strategies.js
 ```
 
+Reachability checks ("does this page load from this network, or is it a block page?") need no strategy:
+
+```bash
+npx agent-browser-runtime inspect https://www.example.com/ --local --stealth \
+  --wait-for article --selector article --settle-ms 8000 --screenshot page.png
+```
+
+`--stealth` (env `AGENT_RUNNER_STEALTH=true` for the service) drops
+Playwright's `--enable-automation` flag, disables the `AutomationControlled`
+blink feature, reports `navigator.webdriver` as false and sends a regular
+desktop user agent. It makes a plain page load look like a normal browser; it
+does not solve challenges. Request interception (`block`, `maxBytes`) is
+itself visible to some challenges; prefer launch flags such as
+`--blink-settings=imagesEnabled=false` (`AGENT_RUNNER_BROWSER_ARGS`).
+
+Limits: stealth only removes the automation markers Playwright adds by
+default. It does not rotate fingerprints, solve CAPTCHAs, or pass any check
+that a normal browser on the same network would fail, and a site can still
+detect headless Chromium in other ways. It is meant for checking whether a
+page you are allowed to load renders from a given network, one page at a
+time. It is not a way around a site's bot protection or terms, and `inspect`
+is not a crawler: requests are serialized and limited to the allowlist.
+
 No service at all? The CLI can run a single job in-process with local Chromium — the same path the [GitHub Action](docs/GITHUB_ACTION.md) uses:
 
 ```bash
@@ -212,10 +235,14 @@ for trusted legacy strategies.
 | `POST /v1/probe` | Cheap auth check; refreshes cookies |
 | `POST /v1/capture/start` | Open an interactive browser → `captureId`, `liveViewUrl`, `expiresAt` |
 | `POST /v1/capture/finish` · `/cancel` | Export the session / discard |
+| `POST /v1/inspect` | Load one public URL without a session → status, final URL, title, text snippet, selector counts, bytes, optional screenshot. Off unless `AGENT_RUNNER_INSPECT=true`; `AGENT_RUNNER_INSPECT_ALLOW` limits hosts |
 | `GET /live/{liveViewToken}/…` | Proxied Steel live view (HTTP + WebSocket, iframe-safe) |
 | `GET /healthz` | Liveness |
 
 All `/v1/*` routes require `Authorization: Bearer $AGENT_RUNNER_TOKEN`.
+Inspect requests run one at a time, so a small host never runs two browsers
+at once. With no strategies module, `serve` starts in inspect-only mode when
+`AGENT_RUNNER_INSPECT=true`.
 Capture start/finish/cancel also carry the same `workspaceId` + `accountId`
 binding. The returned live-view URL uses a distinct unguessable credential that
 expires with the capture; it cannot finish, cancel, or export the session.

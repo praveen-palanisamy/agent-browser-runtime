@@ -43,15 +43,16 @@ const demoStrategy = {
         waitUntil: 'domcontentloaded',
       });
       // Verification is the strategy's job: read back what the UI shows and
-      // only report ok when it matches `content`.
-      const heading = await page.textContent('h1');
-      return heading
+      // only report ok when it matches `content`. example.com dropped its
+      // <h1>, so the demo reads the page title.
+      const title = (await page.title()).trim();
+      return title
         ? {
             ok: true,
             platformPostId: `demo-${Date.now()}`,
             verification: 'toast',
           }
-        : { ok: false, failureStage: 'verify', error: 'no heading rendered' };
+        : { ok: false, failureStage: 'verify', error: 'no title rendered' };
     } finally {
       await page.close();
     }
