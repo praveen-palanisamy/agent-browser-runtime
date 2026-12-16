@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- (add changes here)
+- **CI (release)**: `release.yml` pushes the version bump with a GitHub App
+  token (`RELEASE_APP_ID` / `RELEASE_APP_KEY`) that is on the `main` ruleset
+  bypass list, so the push is accepted and starts `ci` → `release-on-green`.
+  The workflow's own `GITHUB_TOKEN` is now read-only. Setup in
+  `CONTRIBUTING.md#releases`.
 
 ## v0.2.0 — 2026-12-16
 
