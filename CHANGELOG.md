@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- (add changes here)
+
+## v0.2.1 — 2026-12-16
+
 - **CI (release)**: `release.yml` pushes the version bump with a GitHub App
   token (`RELEASE_APP_ID` / `RELEASE_APP_KEY`) that is on the `main` ruleset
   bypass list, so the push is accepted and starts `ci` → `release-on-green`.
