@@ -147,6 +147,14 @@ does not solve challenges. Request interception (`block`, `maxBytes`) is
 itself visible to some challenges; prefer launch flags such as
 `--blink-settings=imagesEnabled=false` (`AGENT_RUNNER_BROWSER_ARGS`).
 
+Limits: stealth only removes the automation markers Playwright adds by
+default. It does not rotate fingerprints, solve CAPTCHAs, or pass any check
+that a normal browser on the same network would fail, and a site can still
+detect headless Chromium in other ways. It is meant for checking whether a
+page you are allowed to load renders from a given network, one page at a
+time. It is not a way around a site's bot protection or terms, and `inspect`
+is not a crawler: requests are serialized and limited to the allowlist.
+
 No service at all? The CLI can run a single job in-process with local Chromium — the same path the [GitHub Action](docs/GITHUB_ACTION.md) uses:
 
 ```bash
