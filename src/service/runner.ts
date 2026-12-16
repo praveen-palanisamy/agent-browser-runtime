@@ -11,6 +11,7 @@
  */
 
 import { SessionCaptureManager } from '../core/capture';
+import { inspectPage, isHostAllowed } from '../core/inspect';
 import { AgentPoster } from '../core/poster';
 import { InMemorySessionStore } from '../core/stores';
 import type {
@@ -23,6 +24,8 @@ import type {
   RunnerCaptureFinishResponse,
   RunnerCaptureStartRequest,
   RunnerCaptureStartResponse,
+  RunnerInspectRequest,
+  RunnerInspectResponse,
   RunnerPostRequest,
   RunnerPostResponse,
   RunnerProbeRequest,
@@ -36,6 +39,8 @@ import type { ProviderKind, RunnerConfig } from './config';
 import { Mutex, SerializedProvider } from './serialized-provider';
 
 export type ProviderFactory = (kind: ProviderKind) => SessionProvider;
+
+export class InspectDenied extends Error {}
 
 export function defaultProviderFactory(config: RunnerConfig): ProviderFactory {
   const steelMutex = new Mutex();
@@ -63,7 +68,7 @@ export function defaultProviderFactory(config: RunnerConfig): ProviderFactory {
         interactiveTimeoutSeconds: Math.ceil(config.captureTtlMs / 1000),
       });
     }
-    return new LocalBrowserSessionProvider({ headless: true });
+    return new LocalBrowserSessionProvider(config.local ?? { headless: true });
   };
 }
 
@@ -79,8 +84,10 @@ export class AgentRunner {
     providerFactory: ProviderFactory = defaultProviderFactory(config),
     audit?: AuditSink
   ) {
-    if (strategies.length === 0) {
-      throw new Error('AgentRunner requires at least one WebPostStrategy');
+    if (strategies.length === 0 && !config.inspect?.enabled) {
+      throw new Error(
+        'AgentRunner requires at least one WebPostStrategy (or AGENT_RUNNER_INSPECT=true)'
+      );
     }
     this.strategies = strategies;
     this.jobProvider = providerFactory(config.jobProvider);
@@ -175,6 +182,29 @@ export class AgentRunner {
     await this.capture.cancel(req);
     return { ok: true };
   }
+
+  /**
+   * One page load on the job provider, one at a time so a small host never
+   * runs two browsers at once. Throws `InspectDenied` when inspection is
+   * disabled or the host is outside the allowlist.
+   */
+  async inspect(req: RunnerInspectRequest): Promise<RunnerInspectResponse> {
+    if (!this.config.inspect?.enabled) {
+      throw new InspectDenied('inspect is disabled (AGENT_RUNNER_INSPECT)');
+    }
+    if (!isHostAllowed(req.url, this.config.inspect.allow ?? [])) {
+      throw new InspectDenied('url host is not in AGENT_RUNNER_INSPECT_ALLOW');
+    }
+    const release = await this.inspectLock.lock();
+    try {
+      const result = await inspectPage(this.jobProvider, req);
+      return { ...result, runner: { provider: this.jobProvider.id } };
+    } finally {
+      release();
+    }
+  }
+
+  private readonly inspectLock = new Mutex();
 
   async shutdown(): Promise<void> {
     await this.capture.disposeAll();

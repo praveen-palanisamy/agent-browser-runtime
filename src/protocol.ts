@@ -9,6 +9,7 @@
  * nothing between requests except in-flight interactive captures.
  */
 
+import type { InspectRequest, InspectResult } from './core/inspect';
 import type {
   AgentPostContent,
   AgentPostFailureStage,
@@ -24,6 +25,8 @@ export const RUNNER_ROUTES = {
   captureStart: '/v1/capture/start',
   captureFinish: '/v1/capture/finish',
   captureCancel: '/v1/capture/cancel',
+  /** Load one public URL without a session (opt-in, see AGENT_RUNNER_INSPECT). */
+  inspect: '/v1/inspect',
   /** `${live}/{captureId}/...` proxies the provider live view. */
   live: '/live',
 } as const;
@@ -89,5 +92,10 @@ export type RunnerCaptureFinishRequest = {
 export type RunnerCaptureFinishResponse =
   | { ok: true; state: AgentSessionState }
   | { ok: false; error: string; notAuthenticated?: boolean };
+
+export type RunnerInspectRequest = InspectRequest;
+export type RunnerInspectResponse = InspectResult & {
+  runner?: { provider: string };
+};
 
 export type RunnerErrorResponse = { error: string };

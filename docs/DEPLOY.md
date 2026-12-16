@@ -13,6 +13,13 @@
 | `KERNEL_API_KEY` / `KERNEL_API_URL` | for kernel | default `https://api.onkernel.com` |
 | `AGENT_RUNNER_CAPTURE_TTL_MS` | no | default 20 min |
 | `AGENT_RUNNER_PACING` | no | `false` disables human-pace jitter (tests) |
+| `AGENT_RUNNER_INSPECT` | no | `true` enables `POST /v1/inspect` (default off) |
+| `AGENT_RUNNER_INSPECT_ALLOW` | no | comma-separated hostnames inspect may load, subdomains included; empty = any |
+| `AGENT_RUNNER_HEADLESS` | no | `false` runs local Chromium headed (needs a display, e.g. `xvfb-run`) |
+| `AGENT_RUNNER_STEALTH` | no | `true`: no `--enable-automation`, no `AutomationControlled`, `navigator.webdriver` false, desktop UA |
+| `AGENT_RUNNER_BROWSER_CHANNEL` | no | Playwright channel for local Chromium, e.g. `chromium` (new headless) |
+| `AGENT_RUNNER_CHROMIUM_PATH` | no | installed Chromium/Chrome executable instead of Playwright's download |
+| `AGENT_RUNNER_BROWSER_ARGS` | no | extra Chromium flags, whitespace-separated |
 
 ## Health check
 

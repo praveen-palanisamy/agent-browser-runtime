@@ -10,9 +10,26 @@
  * - KERNEL_API_KEY          required for kernel (managed microVM browsers)
  * - KERNEL_API_URL          default https://api.onkernel.com
  * - PORT                    default 8080 (Cloud Run convention)
+ * - AGENT_RUNNER_INSPECT    true enables POST /v1/inspect (off by default)
+ * - AGENT_RUNNER_INSPECT_ALLOW comma-separated hostnames inspect may load
+ *                           (subdomains included); empty = any host
+ * - AGENT_RUNNER_HEADLESS   false runs local Chromium headed (needs a display, e.g. Xvfb)
+ * - AGENT_RUNNER_STEALTH    true: desktop UA, no AutomationControlled, webdriver=false
+ * - AGENT_RUNNER_BROWSER_CHANNEL  Playwright channel for local Chromium (e.g. chromium)
+ * - AGENT_RUNNER_CHROMIUM_PATH    installed Chromium executable for local jobs
+ * - AGENT_RUNNER_BROWSER_ARGS     extra Chromium flags, whitespace-separated
+ *                                 (e.g. --blink-settings=imagesEnabled=false)
  */
 
 export type ProviderKind = 'local' | 'steel' | 'kernel';
+
+export type LocalBrowserConfig = {
+  headless: boolean;
+  stealth: boolean;
+  channel?: string;
+  executablePath?: string;
+  args?: string[];
+};
 
 export type RunnerConfig = {
   port: number;
@@ -24,7 +41,14 @@ export type RunnerConfig = {
   kernel?: { apiKey: string; baseUrl?: string };
   captureTtlMs: number;
   pacing: boolean;
+  /** Omitted = inspect disabled. */
+  inspect?: { enabled: boolean; allow: string[] };
+  /** Omitted = headless, no stealth, Playwright's Chromium. */
+  local?: LocalBrowserConfig;
 };
+
+const truthy = (v: string | undefined) =>
+  v !== undefined && ['1', 'true', 'yes', 'on'].includes(v.toLowerCase());
 
 function providerKind(
   value: string | undefined,
@@ -79,5 +103,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RunnerConfig {
     kernel,
     captureTtlMs: Number(env.AGENT_RUNNER_CAPTURE_TTL_MS || 20 * 60_000),
     pacing: env.AGENT_RUNNER_PACING !== 'false',
+    inspect: {
+      enabled: truthy(env.AGENT_RUNNER_INSPECT),
+      allow: (env.AGENT_RUNNER_INSPECT_ALLOW || '')
+        .split(',')
+        .map((h) => h.trim())
+        .filter(Boolean),
+    },
+    local: {
+      headless: env.AGENT_RUNNER_HEADLESS !== 'false',
+      stealth: truthy(env.AGENT_RUNNER_STEALTH),
+      channel: env.AGENT_RUNNER_BROWSER_CHANNEL || undefined,
+      executablePath: env.AGENT_RUNNER_CHROMIUM_PATH || undefined,
+      args: (env.AGENT_RUNNER_BROWSER_ARGS || '').split(/\s+/).filter(Boolean),
+    },
   };
 }
